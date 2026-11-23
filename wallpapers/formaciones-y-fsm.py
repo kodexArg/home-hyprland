@@ -38,7 +38,9 @@ GRUPOS = {
     "mando": ("#22a2b4", "cabos y oficial", (2, 3, 7)),
     "especialista": ("#d06a22", "especialistas", (5, 9)),
     "soldado": ("#9078d6", "soldados", (4, 6, 8, 10, 11)),
+    "reserva": ("#6f7a8f", "reservistas", (12, 13, 14, 15, 16)),
 }
+FILAS = globals().get("FILAS") or os.environ.get("FILAS")
 ORBITA = "#d06a22"
 PARA = {
     "marcha": "llegar lejos rápido",
@@ -173,15 +175,15 @@ def leyenda(presentes):
         puestos = [p for p in puestos if p in presentes]
         if not puestos:
             continue
-        filas.append(f'<div class="li"><svg width="36" height="36"><circle cx="18" cy="18" r="{RADIO}" fill="{c}"/></svg><span><b>{texto}</b> · {" ".join(map(str, puestos))}</span></div>')
+        filas.append(f'<div class="li"><svg width="36" height="36"><circle cx="18" cy="18" r="{RADIO}" fill="{c}"/></svg><span><b>{texto}</b> · {f"{puestos[0]} a {puestos[-1]}" if len(puestos) > 3 and puestos[-1] - puestos[0] == len(puestos) - 1 else " ".join(map(str, puestos))}</span></div>')
     filas.append(f'<div class="li"><svg width="36" height="36"><line x1="3" y1="18" x2="33" y2="18" stroke="{TINTA_2}" stroke-width="1.6" stroke-dasharray="4 3"/></svg><span>cuelga de su cabo</span></div>')
     filas.append(f'<div class="li"><svg width="36" height="36"><circle cx="18" cy="18" r="13" fill="none" stroke="{ORBITA}" stroke-width="1.6" stroke-dasharray="4 4"/></svg><span>órbita del apuntador</span></div>')
     filas.append(f'<div class="li"><svg width="36" height="36"><circle cx="18" cy="18" r="13" fill="{GRUPOS["soldado"][0]}" fill-opacity=".13" stroke="{GRUPOS["soldado"][0]}" stroke-opacity=".35" stroke-width="1.5"/><circle cx="18" cy="18" r="{RADIO}" fill="{GRUPOS["soldado"][0]}"/></svg><span>libertad de su lugar</span></div>')
     return f'<section class="card ley"><h2>Quién es quién</h2>{"".join(filas)}</section>'
 
 
-def disenar(datos, n):
-    diseno = json.loads(Path(DISENO).read_text(encoding="utf-8"))
+def disenar(datos, n, ruta=None):
+    diseno = json.loads(Path(ruta or DISENO).read_text(encoding="utf-8"))
     for f in datos["formaciones"]:
         puestos = diseno["lugares"].get(f["clave"])
         if puestos is None:
@@ -193,11 +195,11 @@ def disenar(datos, n):
             for p, (x, y) in puestos.items()}}
 
 
-def formaciones():
+def formaciones(n=None, diseno=None, titulo=None, con_leyenda=True):
     datos = json.loads(VOLCADO.read_text(encoding="utf-8"))
-    n = PRESENTES or datos["por_defecto"]
-    if DISENO:
-        disenar(datos, n)
+    n = n or PRESENTES or datos["por_defecto"]
+    if diseno or DISENO:
+        disenar(datos, n, diseno)
     todas = {f["clave"]: f for f in datos["formaciones"]}
     escs = {c: escuadra(f, datos["formaciones"], n) for c, f in todas.items()}
     cajas = {c: caja(e) for c, e in escs.items()}
@@ -210,10 +212,10 @@ def formaciones():
         ancho = max(MIN_CARD - 2 * PAD_CARD, 2 * cajas[c][0] * k)
         svg = campo(escs[c], k, ancho, alto_m * k + CABEZA + PIE, arriba_m, f["reposa"], False)
         cards.append(f'<section class="card"><div class="campo">{svg}</div><h3>{f["nombre"]}</h3><p>{PARA[c]}</p></section>')
-    presentes = set(lugares(escs["cuna"]))
-    cards.append(leyenda(set(lugares(escs["cuna"]))))
-    cabecera = f'<header><h1>Formaciones</h1><span class="eq"><b>{n}</b></span></header>'
-    return cabecera + f'<div class="fila">{"".join(cards)}</div>'
+    if con_leyenda:
+        cards.append(leyenda(set(lugares(escs["cuna"]))))
+    cabecera = f'<header><h1>{titulo or "Formaciones"}</h1>' + ('' if titulo else f'<span class="eq"><b>{n}</b></span>') + '</header>'
+    return cabecera + f'<div class="fila" style="height:{BANDA_FORMACIONES}px">{"".join(cards)}</div>'
 
 
 def esquema():
@@ -360,6 +362,20 @@ def fsm():
     return cabecera + f'<div class="fsm">{grafo}</div><div class="puntos abajo">{puntos}</div>'
 
 
+def cuerpo():
+    if not FILAS:
+        return formaciones() + fsm()
+    global BANDA_FORMACIONES, RADIO, RADIO_NUCLEO
+    filas, presentes = [], set()
+    for parte in FILAS.split(";"):
+        n, ruta, titulo, banda, radio = parte.split(":")
+        BANDA_FORMACIONES, RADIO = int(banda), float(radio)
+        RADIO_NUCLEO = RADIO + 2.5
+        filas.append(formaciones(int(n), ruta, titulo, False))
+        presentes |= {1, *map(int, json.loads(Path(ruta).read_text(encoding="utf-8"))["lugares"]["cuna"])}
+    return f'<div class="pagina"><div class="filas">{"".join(filas)}</div>{leyenda(presentes)}</div>'
+
+
 def main():
     mono = '"JetBrains Mono","DejaVu Sans Mono",monospace'
     html = f'''<!doctype html><meta charset=utf-8><style>
@@ -411,12 +427,14 @@ header .eq b{{font-weight:500;color:{TINTA_3}}} header h1{{font-weight:500;lette
 .puntos{{margin-left:auto;display:flex;gap:22px;font:500 14px {mono};color:{TINTA_3}}} .puntos i{{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}}
 .fsm{{justify-content:center;margin-top:16px}} .grafo{{zoom:{ZOOM_GRAFO}}}
 .nodo .nt,.nodo.eje .nt,.nodo .sg,.nodo .nv,.nodo .al,.nodo .or{{display:none}} .nodo{{border-radius:10px}}
+.pagina{{display:flex;gap:{HUECO}px;align-items:stretch}} .filas{{flex:1;min-width:0}} .filas header{{margin-top:6px}}
+.pagina>.ley{{flex:none;width:{MIN_LEYENDA - HUECO}px;margin-top:46px;margin-bottom:0;display:flex;flex-direction:column;justify-content:center;gap:9px;padding-left:28px}}
 code{{font:600 13.5px {mono};color:{TINTA}}}
 </style>
-{formaciones()}
-{fsm()}'''
+{cuerpo()}'''
     datos = json.loads(VOLCADO.read_text(encoding="utf-8"))
-    salida = SALIDA_DIR / f"formaciones-{PRESENTES or datos['por_defecto']}.html"
+    nombre = "filas" if FILAS else PRESENTES or datos['por_defecto']
+    salida = SALIDA_DIR / f"formaciones-{nombre}.html"
     os.makedirs(SALIDA_DIR, exist_ok=True)
     salida.write_text(html, encoding="utf-8")
     print(salida)
