@@ -8,9 +8,11 @@ from fractions import Fraction
 from pathlib import Path
 
 REPO = Path.home() / "Dev/SyV/juego-de-syv"
-VOLCADO = Path(globals().get("VOLCADO") or REPO / "docs/formaciones/formaciones.json")
+VOLCADO = Path(globals().get("VOLCADO") or REPO / "skills/formaciones/formaciones.json")
+DISENO = globals().get("DISENO") or os.environ.get("DISENO")
+PRESENTES = int(globals().get("PRESENTES") or os.environ.get("PRESENTES") or 0)
 FSM = globals().get("FSM")
-SALIDA = Path("/tmp/vo/formaciones-y-fsm.html")
+SALIDA_DIR = Path("/tmp/vo")
 
 ANCHO, ALTO = 1920, 1080
 MARGEN_X, MARGEN_ARRIBA = 70, 32
@@ -25,6 +27,7 @@ RADIO_NUCLEO = 11.5
 BORDE_M = 3.0
 REGLA_M = 10
 QUIETO_M = 2.0
+CABEZA, PIE = 16, 18
 FILA = ("marcha", "cuna", "caravana", "descanso", "despliegue")
 
 FONDO_CARD = "#141822"
@@ -109,7 +112,7 @@ def escala(cajas):
         anchos = [max(MIN_CARD, 2 * cajas[c][0] * k + 2 * PAD_CARD) for c in FILA]
         if sum(anchos) + HUECO * len(FILA) + MIN_LEYENDA > util_x:
             return False
-        return max(cajas[c][1] + cajas[c][2] for c in FILA) * k + TEXTO_CARD + 2 * PAD_CARD <= BANDA_FORMACIONES
+        return max(cajas[c][1] + cajas[c][2] for c in FILA) * k + CABEZA + PIE + TEXTO_CARD + 2 * PAD_CARD <= BANDA_FORMACIONES
 
     lo, hi = 1.0, 30.0
     for _ in range(40):
@@ -131,7 +134,7 @@ def soldado(cx, cy, p, nucleo, opacidad):
 def campo(esc, k, ancho, alto, arriba, reposa):
     nucleo = esc["nucleo"]
     pos = lugares(esc)
-    ox, oy = ancho / 2, arriba * k
+    ox, oy = ancho / 2, arriba * k + CABEZA
 
     def px(x, y):
         return ox + x * k, oy - y * k
@@ -159,18 +162,36 @@ def campo(esc, k, ancho, alto, arriba, reposa):
     return f'<svg width="{ancho:.0f}" height="{alto:.0f}" viewBox="0 0 {ancho:.0f} {alto:.0f}">{"".join(capas)}</svg>'
 
 
-def leyenda():
+def leyenda(presentes):
     filas = [f'<div class="li"><svg width="36" height="36"><circle cx="18" cy="18" r="{RADIO_NUCLEO + 5}" fill="{NUCLEO}" opacity=".14"/><circle cx="18" cy="18" r="{RADIO_NUCLEO}" fill="{NUCLEO}"/></svg><span><b>núcleo</b> · el sargento</span></div>']
     for c, texto, puestos in GRUPOS.values():
+        puestos = [p for p in puestos if p in presentes]
+        if not puestos:
+            continue
         filas.append(f'<div class="li"><svg width="36" height="36"><circle cx="18" cy="18" r="{RADIO}" fill="{c}"/></svg><span><b>{texto}</b> · {" ".join(map(str, puestos))}</span></div>')
     filas.append(f'<div class="li"><svg width="36" height="36"><line x1="3" y1="18" x2="33" y2="18" stroke="{TINTA_2}" stroke-width="1.6" stroke-dasharray="4 3"/></svg><span>cuelga de su cabo</span></div>')
     filas.append(f'<div class="li"><svg width="36" height="36"><circle cx="18" cy="18" r="13" fill="none" stroke="{ORBITA}" stroke-width="1.6" stroke-dasharray="4 4"/></svg><span>órbita del apuntador</span></div>')
     return f'<section class="card ley"><h2>Quién es quién</h2>{"".join(filas)}</section>'
 
 
+def disenar(datos, n):
+    diseno = json.loads(Path(DISENO).read_text(encoding="utf-8"))
+    for f in datos["formaciones"]:
+        puestos = diseno["lugares"].get(f["clave"])
+        if puestos is None:
+            continue
+        holgura = diseno["holgura"][f["clave"]]
+        f["escuadras"][str(n)] = {"nucleo": 1, "lugares": {
+            p: {"x": x, "y": y, "holgura": 8.0 if p == "3" else 0.0 if p == "5" else holgura,
+                "orbita": False, "ancla": 3 if p == "5" else 1}
+            for p, (x, y) in puestos.items()}}
+
+
 def formaciones():
     datos = json.loads(VOLCADO.read_text(encoding="utf-8"))
-    n = datos["por_defecto"]
+    n = PRESENTES or datos["por_defecto"]
+    if DISENO:
+        disenar(datos, n)
     todas = {f["clave"]: f for f in datos["formaciones"]}
     escs = {c: escuadra(f, datos["formaciones"], n) for c, f in todas.items()}
     cajas = {c: caja(e) for c, e in escs.items()}
@@ -181,10 +202,10 @@ def formaciones():
     for c in FILA:
         f = todas[c]
         ancho = max(MIN_CARD - 2 * PAD_CARD, 2 * cajas[c][0] * k)
-        svg = campo(escs[c], k, ancho, alto_m * k, arriba_m, f["reposa"])
+        svg = campo(escs[c], k, ancho, alto_m * k + CABEZA + PIE, arriba_m, f["reposa"])
         para = PARA[c] + (" · sin lugares" if f["reposa"] else "")
         cards.append(f'<section class="card"><div class="campo">{svg}</div><h3>{f["nombre"]}</h3><p>{para}</p></section>')
-    cards.append(leyenda())
+    cards.append(leyenda(set(lugares(escs["cuna"]))))
     cabecera = f'<header><h1>Formaciones de la escuadra</h1><span class="eq"><b>{n}</b> presentes · misma escala · frente ↑</span></header>'
     return cabecera + f'<div class="fila">{"".join(cards)}</div>'
 
@@ -381,8 +402,11 @@ code{{font:600 13.5px {mono};color:{TINTA}}}
 </style>
 {formaciones()}
 {fsm()}'''
-    os.makedirs(SALIDA.parent, exist_ok=True)
-    SALIDA.write_text(html, encoding="utf-8")
+    datos = json.loads(VOLCADO.read_text(encoding="utf-8"))
+    salida = SALIDA_DIR / f"formaciones-y-fsm-{PRESENTES or datos['por_defecto']}.html"
+    os.makedirs(SALIDA_DIR, exist_ok=True)
+    salida.write_text(html, encoding="utf-8")
+    print(salida)
 
 
 main()
