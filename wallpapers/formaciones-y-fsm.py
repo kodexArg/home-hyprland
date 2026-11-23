@@ -18,12 +18,13 @@ ANCHO, ALTO = 1920, 1080
 MARGEN_X, MARGEN_ARRIBA = 70, 32
 HUECO = 18
 PAD_CARD = 14
-TEXTO_CARD = 66
+TEXTO_CARD = 92
 MIN_CARD = 150
-MIN_LEYENDA = 250
-BANDA_FORMACIONES = 348
-RADIO = 9
-RADIO_NUCLEO = 11.5
+MIN_LEYENDA = 0
+BANDA_FORMACIONES = 455
+ZOOM_GRAFO = 1.2
+RADIO = 10.5
+RADIO_NUCLEO = 13
 BORDE_M = 3.0
 REGLA_M = 10
 QUIETO_M = 2.0
@@ -131,7 +132,7 @@ def soldado(cx, cy, p, nucleo, opacidad):
             f'<text x="{cx:.1f}" y="{cy + 3.6:.1f}" text-anchor="middle" class="num" fill="#0b0d12">{p}</text></g>')
 
 
-def campo(esc, k, ancho, alto, arriba, reposa):
+def campo(esc, k, ancho, alto, arriba, reposa, con_regla=False):
     nucleo = esc["nucleo"]
     pos = lugares(esc)
     ox, oy = ancho / 2, arriba * k + CABEZA
@@ -156,7 +157,8 @@ def campo(esc, k, ancho, alto, arriba, reposa):
     for p in sorted(pos, reverse=True):
         capas.append(soldado(*px(*pos[p][:2]), p, nucleo, opacidad))
     regla = REGLA_M * k
-    capas.append(f'<g stroke="{TINTA_3}" stroke-width="1.6"><line x1="4" y1="{alto - 7}" x2="{4 + regla:.1f}" y2="{alto - 7}"/>'
+    if con_regla:
+        capas.append(f'<g stroke="{TINTA_3}" stroke-width="1.6"><line x1="4" y1="{alto - 7}" x2="{4 + regla:.1f}" y2="{alto - 7}"/>'
                  f'<line x1="4" y1="{alto - 12}" x2="4" y2="{alto - 2}"/><line x1="{4 + regla:.1f}" y1="{alto - 12}" x2="{4 + regla:.1f}" y2="{alto - 2}"/></g>'
                  f'<text x="{9 + regla:.1f}" y="{alto - 3}" class="regla">{REGLA_M} m</text>')
     return f'<svg width="{ancho:.0f}" height="{alto:.0f}" viewBox="0 0 {ancho:.0f} {alto:.0f}">{"".join(capas)}</svg>'
@@ -202,11 +204,13 @@ def formaciones():
     for c in FILA:
         f = todas[c]
         ancho = max(MIN_CARD - 2 * PAD_CARD, 2 * cajas[c][0] * k)
-        svg = campo(escs[c], k, ancho, alto_m * k + CABEZA + PIE, arriba_m, f["reposa"])
-        para = PARA[c] + (" · sin lugares" if f["reposa"] else "")
-        cards.append(f'<section class="card"><div class="campo">{svg}</div><h3>{f["nombre"]}</h3><p>{para}</p></section>')
-    cards.append(leyenda(set(lugares(escs["cuna"]))))
-    cabecera = f'<header><h1>Formaciones de la escuadra</h1><span class="eq"><b>{n}</b> presentes · misma escala · frente ↑</span></header>'
+        svg = campo(escs[c], k, ancho, alto_m * k + CABEZA + PIE, arriba_m, f["reposa"], False)
+        cards.append(f'<section class="card"><div class="campo">{svg}</div><h3>{f["nombre"]}</h3><p>{PARA[c]}</p></section>')
+    presentes = set(lugares(escs["cuna"]))
+    puntos = [f'<span><i style="background:{NUCLEO}"></i>1</span>'] + [
+        f'<span><i style="background:{c}"></i>{" ".join(str(p) for p in puestos if p in presentes)}</span>'
+        for c, _, puestos in GRUPOS.values() if any(p in presentes for p in puestos)]
+    cabecera = f'<header><h1>Formaciones</h1><span class="eq"><b>{n}</b></span><span class="puntos">{"".join(puntos)}</span></header>'
     return cabecera + f'<div class="fila">{"".join(cards)}</div>'
 
 
@@ -345,11 +349,12 @@ def fsm():
         sys.exit(f"lugar sin estado en el enum: {', '.join(de_mas)}")
     indice_orden = {o["nombre"]: o["indice"] for o in datos["ordenes"]}
     salen = sum(1 for a in aristas if a["motivo"] == "sale")
-    cabecera = (f'<header class="dos"><h1>Máquina de estados del soldado</h1><span class="eq"><b>{len(estados)}</b> estados · <b>{salen}</b> salidas · '
+    cabecera = '<header class="dos"><h1>Máquina de estados</h1></header>'
+    _ = (f'<header class="dos"><h1>Máquina de estados del soldado</h1><span class="eq"><b>{len(estados)}</b> estados · <b>{salen}</b> salidas · '
                 f'<b>{tiempos["ticks_por_segundo"]}</b> ticks/s · un tránsito por tick · la orden se cumple desde <b>{datos["cumple_desde"]}</b></span></header>')
     nodos = "".join(nodo(e, tiempos, indice_orden) for e in estados if e["id"] in LUGAR)
-    grafo = f'<div class="grafo">{flechas(estados, aristas)}{nodos}{pie_del_grafo(estados, tiempos)}</div>'
-    return cabecera + f'<div class="fsm">{grafo}{cuando(estados)}</div>'
+    grafo = f'<div class="grafo">{flechas(estados, aristas)}{nodos}</div>'
+    return cabecera + f'<div class="fsm">{grafo}</div>'
 
 
 def main():
@@ -398,12 +403,17 @@ h2{{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:1.5px
 .card.cu p{{break-inside:avoid;display:flex;flex-direction:column;gap:2px;margin:0 0 11px}}
 .card.cu .qs{{font:700 12.5px {mono};letter-spacing:.2px;line-height:1.25}}
 .card.cu .tx{{font-size:14.5px;line-height:1.38;color:#c5ccd8}}
+.fila .card{{flex:1}} .num{{font-size:12px}} .fila h3{{font-size:22px;letter-spacing:4px;font-weight:600}} .fila p{{font-size:13.5px;color:{TINTA_3}}}
+header .eq b{{font-weight:500;color:{TINTA_3}}} header h1{{font-weight:500;letter-spacing:1px}}
+.puntos{{margin-left:auto;display:flex;gap:22px;font:500 14px {mono};color:{TINTA_3}}} .puntos i{{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}}
+.fsm{{justify-content:center;margin-top:16px}} .grafo{{zoom:{ZOOM_GRAFO}}}
+.nodo .nt,.nodo.eje .nt,.nodo .sg,.nodo .nv,.nodo .al,.nodo .or{{display:none}} .nodo{{border-radius:10px}}
 code{{font:600 13.5px {mono};color:{TINTA}}}
 </style>
 {formaciones()}
 {fsm()}'''
     datos = json.loads(VOLCADO.read_text(encoding="utf-8"))
-    salida = SALIDA_DIR / f"formaciones-y-fsm-{PRESENTES or datos['por_defecto']}.html"
+    salida = SALIDA_DIR / f"formaciones-{PRESENTES or datos['por_defecto']}.html"
     os.makedirs(SALIDA_DIR, exist_ok=True)
     salida.write_text(html, encoding="utf-8")
     print(salida)
