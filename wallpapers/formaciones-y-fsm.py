@@ -20,7 +20,7 @@ HUECO = 18
 PAD_CARD = 14
 TEXTO_CARD = 92
 MIN_CARD = 150
-MIN_LEYENDA = 0
+MIN_LEYENDA = 300
 BANDA_FORMACIONES = 455
 ZOOM_GRAFO = 1.2
 RADIO = 10.5
@@ -29,7 +29,7 @@ BORDE_M = 3.0
 REGLA_M = 10
 QUIETO_M = 2.0
 CABEZA, PIE = 16, 18
-FILA = ("marcha", "cuna", "caravana", "descanso", "despliegue")
+FILA = ("marcha", "cuna", "caravana", "despliegue")
 
 FONDO_CARD = "#141822"
 TINTA, TINTA_2, TINTA_3 = "#eef1f6", "#aab2c2", "#7f889b"
@@ -147,7 +147,10 @@ def campo(esc, k, ancho, alto, arriba, reposa, con_regla=False):
             capas.append(f'<circle cx="{ox:.1f}" cy="{oy:.1f}" r="{r * k:.1f}" fill="none" stroke="{ORBITA}" stroke-opacity=".16" stroke-width="{2 * QUIETO_M * k:.1f}"/>'
                          f'<circle cx="{ox:.1f}" cy="{oy:.1f}" r="{r * k:.1f}" fill="none" stroke="{ORBITA}" stroke-width="1.6" stroke-dasharray="4 4"/>')
         for p, (x, y, h, _, _) in pos.items():
-            if h > 0:
+            if h > 0 and p == 3:
+                cx, cy = px(x, y)
+                capas.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{h * k:.1f}" fill="{ORBITA}" fill-opacity=".08" stroke="{ORBITA}" stroke-width="1.6" stroke-dasharray="4 4"/>')
+            elif h > 0:
                 cx, cy = px(x, y)
                 capas.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{h * k:.1f}" fill="{color(p, nucleo)}" fill-opacity=".13" stroke="{color(p, nucleo)}" stroke-opacity=".35" stroke-width="1.5"/>')
         for p, (x, y, _, orb, ancla) in pos.items():
@@ -173,6 +176,7 @@ def leyenda(presentes):
         filas.append(f'<div class="li"><svg width="36" height="36"><circle cx="18" cy="18" r="{RADIO}" fill="{c}"/></svg><span><b>{texto}</b> · {" ".join(map(str, puestos))}</span></div>')
     filas.append(f'<div class="li"><svg width="36" height="36"><line x1="3" y1="18" x2="33" y2="18" stroke="{TINTA_2}" stroke-width="1.6" stroke-dasharray="4 3"/></svg><span>cuelga de su cabo</span></div>')
     filas.append(f'<div class="li"><svg width="36" height="36"><circle cx="18" cy="18" r="13" fill="none" stroke="{ORBITA}" stroke-width="1.6" stroke-dasharray="4 4"/></svg><span>órbita del apuntador</span></div>')
+    filas.append(f'<div class="li"><svg width="36" height="36"><circle cx="18" cy="18" r="13" fill="{GRUPOS["soldado"][0]}" fill-opacity=".13" stroke="{GRUPOS["soldado"][0]}" stroke-opacity=".35" stroke-width="1.5"/><circle cx="18" cy="18" r="{RADIO}" fill="{GRUPOS["soldado"][0]}"/></svg><span>libertad de su lugar</span></div>')
     return f'<section class="card ley"><h2>Quién es quién</h2>{"".join(filas)}</section>'
 
 
@@ -182,9 +186,9 @@ def disenar(datos, n):
         puestos = diseno["lugares"].get(f["clave"])
         if puestos is None:
             continue
-        holgura = diseno["holgura"][f["clave"]]
+        libertad = diseno["libertad"][f["clave"]]
         f["escuadras"][str(n)] = {"nucleo": 1, "lugares": {
-            p: {"x": x, "y": y, "holgura": 8.0 if p == "3" else 0.0 if p == "5" else holgura,
+            p: {"x": x, "y": y, "holgura": float(libertad.get(p, 0)),
                 "orbita": False, "ancla": 3 if p == "5" else 1}
             for p, (x, y) in puestos.items()}}
 
@@ -207,10 +211,8 @@ def formaciones():
         svg = campo(escs[c], k, ancho, alto_m * k + CABEZA + PIE, arriba_m, f["reposa"], False)
         cards.append(f'<section class="card"><div class="campo">{svg}</div><h3>{f["nombre"]}</h3><p>{PARA[c]}</p></section>')
     presentes = set(lugares(escs["cuna"]))
-    puntos = [f'<span><i style="background:{NUCLEO}"></i>1</span>'] + [
-        f'<span><i style="background:{c}"></i>{" ".join(str(p) for p in puestos if p in presentes)}</span>'
-        for c, _, puestos in GRUPOS.values() if any(p in presentes for p in puestos)]
-    cabecera = f'<header><h1>Formaciones</h1><span class="eq"><b>{n}</b></span><span class="puntos">{"".join(puntos)}</span></header>'
+    cards.append(leyenda(set(lugares(escs["cuna"]))))
+    cabecera = f'<header><h1>Formaciones</h1><span class="eq"><b>{n}</b></span></header>'
     return cabecera + f'<div class="fila">{"".join(cards)}</div>'
 
 
@@ -354,7 +356,8 @@ def fsm():
                 f'<b>{tiempos["ticks_por_segundo"]}</b> ticks/s · un tránsito por tick · la orden se cumple desde <b>{datos["cumple_desde"]}</b></span></header>')
     nodos = "".join(nodo(e, tiempos, indice_orden) for e in estados if e["id"] in LUGAR)
     grafo = f'<div class="grafo">{flechas(estados, aristas)}{nodos}</div>'
-    return cabecera + f'<div class="fsm">{grafo}</div>'
+    puntos = "".join(f'<span><i style="background:{TINTE[g]}"></i>{t}</span>' for g, t in FAMILIA.items())
+    return cabecera + f'<div class="fsm">{grafo}</div><div class="puntos abajo">{puntos}</div>'
 
 
 def main():
@@ -403,7 +406,7 @@ h2{{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:1.5px
 .card.cu p{{break-inside:avoid;display:flex;flex-direction:column;gap:2px;margin:0 0 11px}}
 .card.cu .qs{{font:700 12.5px {mono};letter-spacing:.2px;line-height:1.25}}
 .card.cu .tx{{font-size:14.5px;line-height:1.38;color:#c5ccd8}}
-.fila .card{{flex:1}} .num{{font-size:12px}} .fila h3{{font-size:22px;letter-spacing:4px;font-weight:600}} .fila p{{font-size:13.5px;color:{TINTA_3}}}
+.fila .card{{flex:1}} .fila .ley{{flex:1.15}} .puntos.abajo{{justify-content:center;margin:14px 0 0}} .num{{font-size:12px}} .fila h3{{font-size:22px;letter-spacing:4px;font-weight:600}} .fila p{{font-size:13.5px;color:{TINTA_3}}}
 header .eq b{{font-weight:500;color:{TINTA_3}}} header h1{{font-weight:500;letter-spacing:1px}}
 .puntos{{margin-left:auto;display:flex;gap:22px;font:500 14px {mono};color:{TINTA_3}}} .puntos i{{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}}
 .fsm{{justify-content:center;margin-top:16px}} .grafo{{zoom:{ZOOM_GRAFO}}}
