@@ -1,3 +1,12 @@
+# Formaciones y máquina de estados del soldado (fondo de pantalla, 1920×1080).
+#
+#   JUEGO=<repo del juego> PRESENTES=11 BANDA=330 ZOOM=1.1 RADIO=8 DISENO=formaciones-16.json python3 -I formaciones-y-fsm.py
+#   chromium --headless --no-sandbox --hide-scrollbars --force-device-scale-factor=1 --window-size=1920,1080 \
+#            --screenshot=formaciones-y-fsm-11.png file:///tmp/vo/formaciones-11.html
+#
+# La FSM sale de docs/fsm/ del juego (JUEGO; sin él, el checkout principal): nodos, clases, Rango Seguro y las
+# aristas que se dibujan, que se verifican contra las tablas. Los textos de «Cuándo sale» y la leyenda son a mano
+# (docs/wiki/fsm/reglas.md, tiempos.md y docs/wiki/soldado/chequeo.md). Con FILAS no hay FSM: son las filas de formaciones.
 import html as escapar
 import json
 import math
@@ -7,7 +16,8 @@ import sys
 from fractions import Fraction
 from pathlib import Path
 
-REPO = Path.home() / "Dev/SyV/juego-de-syv"
+REPO = Path.home() / "Dev/SyV/juego-de-syv"  # solo el volcado de las formaciones
+JUEGO = Path(globals().get("JUEGO") or os.environ.get("JUEGO") or Path.home() / "Dev/SyV/cadena-de-mando")  # de acá sale la FSM: docs/fsm/
 VOLCADO = Path(globals().get("VOLCADO") or REPO / "skills/formaciones/formaciones.json")
 DISENO = globals().get("DISENO") or os.environ.get("DISENO")
 PRESENTES = int(globals().get("PRESENTES") or os.environ.get("PRESENTES") or 0)
@@ -21,10 +31,10 @@ PAD_CARD = 14
 TEXTO_CARD = 92
 MIN_CARD = 150
 MIN_LEYENDA = 300
-BANDA_FORMACIONES = 455
-ZOOM_GRAFO = 1.2
-RADIO = 10.5
-RADIO_NUCLEO = 13
+BANDA_FORMACIONES = int(os.environ.get("BANDA") or 455)
+ZOOM_GRAFO = float(os.environ.get("ZOOM") or 1.2)
+RADIO = float(os.environ.get("RADIO") or 10.5)
+RADIO_NUCLEO = RADIO + 2.5
 BORDE_M = 3.0
 REGLA_M = 10
 QUIETO_M = 2.0
@@ -50,31 +60,128 @@ PARA = {
     "descanso": "recuperar",
 }
 
-GRAFO_ANCHO, GRAFO_ALTO = 930, 372
-NODO = (138, 46)
-NODO_EJE = (160, 74)
-EJE = "DESCANSANDO"
+GRAFO_ANCHO, GRAFO_ALTO = 930, 386
+NODO = (130, 44)
+# Los nodos del grafo, en el plano del dibujo. Las cajas agrupan por clase
+# (docs/fsm/_aristas.md del juego): una flecha entre cajas vale para todos sus nodos.
 LUGAR = {
-    "DESCANSANDO": (298, 182),
-    "CAMINANDO": (74, 38),
-    "MARCHANDO": (74, 134),
-    "CORRIENDO": (74, 230),
-    "ORDENANDO": (74, 326),
-    "RETROCEDIENDO": (516, 38),
-    "OBSERVANDO": (516, 182),
-    "PATRULLANDO": (298, 326),
-    "POSICIONANDO": (516, 326),
-    "PERSIGUIENDO": (682, 100),
-    "ALERTADO": (856, 38),
-    "APUNTANDO": (762, 182),
-    "DISPARADO": (660, 262),
-    "HUYENDO": (858, 326),
+    "RETROCEDIENDO": (220, 76),
+    "MARCHANDO": (80, 148),
+    "CAMINANDO": (220, 148),
+    "PATRULLANDO": (360, 148),
+    "CORRIENDO": (220, 220),
+    "OBSERVANDO": (545, 76),
+    "ORDENANDO": (545, 182),
+    "POSICIONANDO": (545, 232),
+    "PERSIGUIENDO": (717, 76),
+    "ALERTADO": (857, 76),
+    "APUNTANDO": (717, 154),
+    "HUYENDO": (717, 232),
+    "DISPARADO": (857, 232),
+    "DESCANSANDO": (330, 338),
+    "DECIDIENDO": (130, 338),
 }
-ANCLA = {("DESCANSANDO", "PERSIGUIENDO"): (0, -16), ("DESCANSANDO", "DISPARADO"): (0, 16)}
-PIDE_SIEMPRE = ("ALERTADO", "APUNTANDO")
-TINTE = {"mov": "#58a6e8", "combat": "#e86a6a", "hunt": "#f08a3c", "dead": "#7f889b"}
-TINTE_EJE = "#eef1f6"
-FAMILIA = {"mov": "se mueve o espera", "combat": "combate", "hunt": "persigue", "dead": "fuera de juego"}
+# Dónde apoya la flecha en un nodo cuando llegan o salen varias: (dx, dy) desde su centro.
+ANCLA = {
+    ("OBSERVANDO", "PERSIGUIENDO"): (0, -10),
+    ("OBSERVANDO", "APUNTANDO"): (0, 12),
+    ("HUYENDO", "ALERTADO"): (40, 0),
+    ("ALERTADO", "HUYENDO"): (0, 0),
+    ("HUYENDO", "APUNTANDO"): (-24, 0),
+    ("APUNTANDO", "HUYENDO"): (-24, 0),
+}
+# Las cajas de clase: nombre, (x, y, ancho, alto).
+CAJAS = {
+    "marcha": (8, 28, 426, 230),
+    "vigilancia": (474, 28, 142, 80),
+    "mando": (474, 128, 142, 140),
+    "combate": (644, 28, 282, 242),
+}
+# Lo que reúne vigilancia y mando para las flechas que valen para los dos.
+MARCO = (466, 20, 158, 258)
+# Las clases que se dibujan sueltas (sin caja) y su tinte.
+TINTE = {
+    "descanso": "#eef1f6",
+    "marcha": "#58a6e8",
+    "vigilancia": "#6fbf73",
+    "mando": "#d9a63a",
+    "combate": "#e86a6a",
+    "respaldo": "#9078d6",
+    "final": "#7f889b",
+}
+FAMILIA = {
+    "descanso": "descansa",
+    "marcha": "marcha",
+    "vigilancia": "vigila",
+    "mando": "manda",
+    "combate": "combate",
+    "respaldo": "respaldo",
+}
+# El nombre corto de cada nodo, para la tarjeta. La verdad está en docs/fsm/.
+CARTEL = {
+    "DESCANSANDO": "recupera vigor",
+    "CAMINANDO": "camina al destino",
+    "CORRIENDO": "corre al destino",
+    "MARCHANDO": "en formación",
+    "RETROCEDIENDO": "se aleja mirando",
+    "PATRULLANDO": "vuelta corta",
+    "OBSERVANDO": "vigila quieto",
+    "ORDENANDO": "grita la formación",
+    "POSICIONANDO": "se encara",
+    "ALERTADO": "vio a un enemigo",
+    "APUNTANDO": "apunta al blanco",
+    "DISPARADO": "acaba de tirar",
+    "HUYENDO": "escapa del fuego",
+    "PERSIGUIENDO": "va al último punto",
+    "DECIDIENDO": "sin siguiente",
+}
+# Lo que se dibuja: (de, a, tipo, vuelve). tipo = cola | chequeo | mundo.
+# `vuelve` es una flecha de ida y vuelta. Cada par se verifica contra docs/fsm/.
+FLECHAS = [
+    ("CAMINANDO", "CORRIENDO", "cola", True),
+    ("CAMINANDO", "RETROCEDIENDO", "cola", True),
+    ("CAMINANDO", "MARCHANDO", "cola", True),
+    ("PATRULLANDO", "CAMINANDO", "cola", False),
+    ("PATRULLANDO", "CORRIENDO", "cola", False),
+    ("PATRULLANDO", "RETROCEDIENDO", "cola", False),
+    ("MARCHANDO", "CORRIENDO", "cola", False),
+    ("MARCHANDO", "RETROCEDIENDO", "cola", False),
+    ("ALERTADO", "PERSIGUIENDO", "chequeo", False),
+    ("ALERTADO", "APUNTANDO", "chequeo", False),
+    ("ALERTADO", "HUYENDO", "chequeo", False),
+    ("APUNTANDO", "HUYENDO", "mundo", False),
+    ("APUNTANDO", "DISPARADO", "cola", True),
+    ("APUNTANDO", "OBSERVANDO", "mundo", False),
+    ("PERSIGUIENDO", "OBSERVANDO", "cola", False),
+    ("HUYENDO", "POSICIONANDO", "cola", False),
+]
+# Los dos axiomas y el margen, de docs/wiki/fsm/tiempos.md y docs/wiki/soldado/chequeo.md del juego.
+TIEMPOS = {"accion_minima_s": 2, "ventana_s": 1, "margen_orden": 0.2}
+# «Cuándo sale»: lo que dicen los nodos de docs/fsm/ en corto. (nodos, clase del tinte, texto)
+CUANDO = [
+    (("CAMINANDO", "CORRIENDO", "MARCHANDO", "RETROCEDIENDO"), "marcha",
+     "Llega al destino o cumple el plazo que sorteó la Iniciativa; antes lo cortan un bloqueo, un ping aceptado o el mundo. Al cerrar corre la cola, o cae a `DECIDIENDO` si está vacía."),
+    (("PATRULLANDO",), "marcha",
+     "Gasta 15 m, cumple su plazo o lo corta algo. Con la cola vacía y de vuelta en su sitio, sigue en `OBSERVANDO`."),
+    (("OBSERVANDO",), "vigilancia",
+     "Cumple el plazo que sorteó la Iniciativa, de 2 a 10 s. En calma y en su sitio, con la cola vacía, a veces patrulla (`PATRULLANDO`); la misma orden solo ajusta la mirada."),
+    (("ORDENANDO",), "mando",
+     "El núcleo grita la formación y espera a la tropa: de 5 a 10 s."),
+    (("POSICIONANDO",), "mando",
+     "Queda encarado o vence su tope de 1,9 s. No se decide: lo interpone la mecánica para girar, y después sigue la acción que esperaba en la cola."),
+    (("DESCANSANDO",), "descanso",
+     "No tiene plazo: sigue hasta que algo lo saca. Solo se llega desde la calma, y la red vuelve a decidir cada 1 s."),
+    (("DECIDIENDO",), "respaldo",
+     "El respaldo: la acción cerró con la cola vacía. La red decide en cada tick hasta dejar algo en la cola. Espera un estímulo hasta 5 s y sale con el primero; sin estímulo, observa. Nunca va a `DESCANSANDO`."),
+    (("ALERTADO",), "combate",
+     "Frena en el acto y grita el ping. La red elige: huir si lo atacan, apuntar, perseguir o retroceder."),
+    (("APUNTANDO", "DISPARADO"), "combate",
+     "Apunta hasta cumplir el tiempo de apunte y sale un solo tiro, que dura un tick. Pierde el blanco: observa. Otro enemigo lo apunta: huye."),
+    (("HUYENDO", "PERSIGUIENDO"), "combate",
+     "Huye hasta terminar la carrera y se da vuelta en `POSICIONANDO`. Persigue hasta el último punto del blanco. El combate sigue fuera de foco, sin tiempos."),
+    (("MUERTO", "VIVO"), "final",
+     "`MUERTO`: un impacto, para siempre. `VIVO`: la partida cerró."),
+]
 
 
 def grupo(p):
@@ -218,24 +325,64 @@ def formaciones(n=None, diseno=None, titulo=None, con_leyenda=True):
     return cabecera + f'<div class="fila" style="height:{BANDA_FORMACIONES}px">{"".join(cards)}</div>'
 
 
-def esquema():
-    if FSM:
-        return FSM
-    sys.path.insert(0, str(REPO / "skills/fsm-graph"))
-    import grafo
-    return grafo.esquema()
-
-
 def numero(x):
     return f"{x:g}".replace(".", ",")
 
 
-def tinte(estado):
-    return TINTE_EJE if estado["id"] == EJE else TINTE[estado["grupo"]]
+def rango(texto):
+    """El Rango Seguro de la tabla de campos, en corto: «2 a 15 s (2 a 20 m)» → «2–15 s»."""
+    if m := re.match(r"(\d+(?:,\d+)?) a (\d+(?:,\d+)?) s", texto):
+        return f"{m.group(1)}–{m.group(2)} s"
+    if m := re.match(r"Fijo: (\d+(?:,\d+)?) s", texto):
+        return f"{m.group(1)} s"
+    if m := re.match(r"(\d+(?:,\d+)?) s en adelante", texto):
+        return f"{m.group(1)} s +"
+    return ""
 
 
-def medida(estado):
-    return NODO_EJE if estado == EJE else NODO
+def esquema():
+    """La FSM de hoy: los nodos y las aristas salen de docs/fsm/ del juego, no se escriben a mano."""
+    if FSM:
+        return FSM
+    carpeta = JUEGO / "docs/fsm"
+    estados, aristas = [], []
+    for ruta in sorted(carpeta.glob("[A-Z]*.md")):
+        texto = ruta.read_text(encoding="utf-8")
+        clase = re.search(r"^\| Clase \| (.+?) \|", texto, re.M)
+        if not clase:
+            sys.exit(f"{ruta.name}: no tiene la fila Clase")
+        rs = re.search(r"^\| Rango Seguro \| (.+?) \|", texto, re.M)
+        estados.append({"id": ruta.stem, "clase": clase.group(1), "rango": rango(rs.group(1)) if rs else ""})
+        for m in re.finditer(r"^\| \d+ \| \[`([A-Z]+)`\]\([^)]*\) \| (\w+) \|", texto, re.M):
+            aristas.append({"de": ruta.stem, "a": m.group(1), "disparador": m.group(2)})
+    if not estados:
+        sys.exit(f"no hay nodos en {carpeta} (JUEGO={JUEGO})")
+    return {"estados": estados, "aristas": aristas}
+
+
+def verificar(estados, aristas):
+    """El dibujo no puede mentir: cada flecha y cada lugar tienen que existir en docs/fsm/."""
+    ids = {e["id"] for e in estados}
+    hay = {(a["de"], a["a"]) for a in aristas}
+    malo = [f"{x} no tiene lugar" for x in ids - set(LUGAR) if next(e for e in estados if e["id"] == x)["clase"] != "final"]
+    malo += [f"{x} tiene lugar y no es un nodo" for x in set(LUGAR) - ids]
+    malo += [f"{x} no tiene cartel" for x in set(LUGAR) - set(CARTEL)]
+    malo += [f"{x} sin tinte: {e['clase']}" for e in estados for x in [e["id"]] if e["clase"] not in TINTE]
+    malo += [f"{de} → {a} no está en docs/fsm/" for de, a, _, _ in FLECHAS if (de, a) not in hay]
+    malo += [f"{a} → {de} no está en docs/fsm/" for de, a, _, vuelve in FLECHAS if vuelve and (a, de) not in hay]
+    por_clase = {e["id"]: e["clase"] for e in estados}
+    for ca, cb in (("marcha", "vigilancia"), ("marcha", "mando"), ("vigilancia", "mando"), ("vigilancia", "marcha"), ("mando", "marcha"), ("mando", "vigilancia")):
+        if not any(por_clase.get(de) == ca and por_clase.get(a) == cb for de, a in hay):
+            malo.append(f"ninguna arista de {ca} a {cb}")
+    for clase in ("marcha", "vigilancia", "mando"):
+        if not any(por_clase.get(de) == clase and a == "DESCANSANDO" for de, a in hay):
+            malo.append(f"ninguna arista de {clase} a DESCANSANDO")
+        if not any(de == "DESCANSANDO" and por_clase.get(a) == clase for de, a in hay):
+            malo.append(f"ninguna arista de DESCANSANDO a {clase}")
+    if any(a == "DESCANSANDO" and por_clase.get(de) in ("combate", "respaldo") for de, a in hay):
+        malo.append("hay una arista del combate o del respaldo a DESCANSANDO")
+    if malo:
+        sys.exit("el dibujo mentiría:\n  " + "\n  ".join(malo))
 
 
 def ancla(estado, otro):
@@ -245,7 +392,7 @@ def ancla(estado, otro):
 
 
 def recorte(estado, otro, margen):
-    w, h = medida(estado)
+    w, h = NODO
     cx, cy = LUGAR[estado]
     ax, ay = ancla(estado, otro)
     bx, by = ancla(otro, estado)
@@ -256,110 +403,99 @@ def recorte(estado, otro, margen):
     return ax + dx * t, ay + dy * t
 
 
-def marcas(estado, tiempos):
-    notas = {
-        "DESCANSANDO": f"pide a la red cada {numero(tiempos['descanso_s'])} s",
-        "ORDENANDO": f"{numero(tiempos['grito_minimo_s'])} s y hasta {Fraction(tiempos['grito_listos']).limit_denominator(12)} en su lugar o {numero(tiempos['grito_tope_s'])} s",
-        "DISPARADO": "dura un tick",
-    }
-    return notas.get(estado, "")
-
-
-def nodo(e, tiempos, indice_orden):
+def nodo(e):
     x, y = LUGAR[e["id"]]
-    w, h = medida(e["id"])
-    signos = ("◉" if e["id"] in PIDE_SIEMPRE else "") + ("▣" if e["guarda"] else "") + ("↻" if e["redirige"] else "")
-    nivel = "" if e["nivel"] is None else f'<span class="nv">{numero(e["nivel"])}</span>'
-    orden = f'<span class="or">{indice_orden[e["orden"]]} {e["orden"]}</span>' if e["orden"] else ""
-    alerta = '<i class="al"></i>' if e["alerta"] else ""
-    nota = marcas(e["id"], tiempos)
-    nota = f'<span class="nt">{nota}</span>' if nota else ""
-    clase = "nodo eje" if e["id"] == EJE else "nodo"
-    return (f'<div class="{clase}" data-estado="{e["id"]}" style="--c:{tinte(e)};left:{x - w / 2:.0f}px;top:{y - h / 2:.0f}px;width:{w}px;height:{h}px">'
-            f'{orden}{alerta}<span class="nm">{e["id"]}</span><span class="sg">{signos}</span><span class="ct">{e["cartel"]}</span>{nivel}{nota}</div>')
+    w, h = NODO
+    rg = f'<span class="rg">{e["rango"]}</span>' if e["rango"] else ""
+    clase = "nodo resp" if e["clase"] == "respaldo" else "nodo"
+    return (f'<div class="{clase}" data-estado="{e["id"]}" style="--c:{TINTE[e["clase"]]};left:{x - w / 2:.0f}px;top:{y - h / 2:.0f}px;width:{w}px;height:{h}px">'
+            f'<span class="nm">{e["id"]}</span><span class="ct">{CARTEL[e["id"]]}</span>{rg}</div>')
 
 
-def flechas(estados, aristas):
-    por_id = {e["id"]: e for e in estados}
-    salen = {(a["de"], a["a"]) for a in aristas if a["motivo"] == "sale"}
-    tonos = {"mov": "#7d93b4", "combat": TINTE["combat"], "hunt": TINTE["hunt"]}
+def flechas(estados):
+    por_clase = {e["id"]: e["clase"] for e in estados}
+    tonos = {"cola": "#7d93b4", "combate": TINTE["combate"], "respaldo": TINTE["respaldo"]}
     puntas = "".join(
         f'<marker id="p-{n}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 1.2 L10 5 L0 8.8 z" fill="{c}"/></marker>'
         for n, c in tonos.items()
     )
     capas = [f"<defs>{puntas}</defs>"]
-    for de, a in sorted(salen):
-        if de == a:
-            x, y = LUGAR[de]
-            arriba = y - medida(de)[1] / 2 - 3
-            capas.append(f'<path data-de="{de}" data-a="{a}" d="M{x - 46} {arriba} C{x - 60} {arriba - 44}, {x - 6} {arriba - 44}, {x - 20} {arriba}" fill="none" stroke="{tonos["mov"]}" stroke-width="1.6" marker-end="url(#p-mov)"/>')
-            continue
-        vuelve = (a, de) in salen
-        if vuelve and de > a:
-            continue
-        familia = por_id[de]["grupo"]
-        if vuelve and familia == "mov":
-            familia = por_id[a]["grupo"]
-        p = recorte(de, a, 3)
-        q = recorte(a, de, 3)
+    # las cajas de clase, al fondo
+    x, y, w, h = MARCO
+    capas.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="18" fill="none" stroke="#ffffff" stroke-opacity=".10"/>')
+    for clase, (x, y, w, h) in CAJAS.items():
+        c = TINTE[clase]
+        capas.append(f'<rect class="caja" data-clase="{clase}" x="{x}" y="{y}" width="{w}" height="{h}" rx="14" fill="{c}" fill-opacity=".045" stroke="{c}" stroke-opacity=".38" stroke-dasharray="5 5"/>'
+                     f'<text x="{x + 11}" y="{y + 16}" class="caja-t" fill="{c}">{clase.upper()}</text>')
+    # flechas entre cajas: valen para todos los nodos de las dos cajas
+    cola = f'stroke="{tonos["cola"]}" stroke-width="2" marker-start="url(#p-cola)" marker-end="url(#p-cola)"'
+    capas.append(f'<line data-entre="marcha vigilancia mando" x1="438" y1="118" x2="462" y2="118" {cola}/>')
+    capas.append(f'<line data-entre="vigilancia mando" x1="545" y1="112" x2="545" y2="124" {cola}/>')
+    capas.append(f'<line data-entre="marcha DESCANSANDO" x1="300" y1="262" x2="300" y2="310" {cola}/>')
+    capas.append(f'<line data-entre="vigilancia mando DESCANSANDO" x1="392" y1="322" x2="496" y2="282" {cola}/>')
+    # el respaldo: cae desde cualquier acción con la cola vacía y sale a casi cualquiera
+    resp = f'stroke="{tonos["respaldo"]}" stroke-width="1.6" stroke-dasharray="5 4" marker-start="url(#p-respaldo)" marker-end="url(#p-respaldo)" fill="none"'
+    capas.append(f'<line data-entre="marcha DECIDIENDO" x1="130" y1="262" x2="130" y2="310" {resp}/>')
+    capas.append(f'<path data-entre="vigilancia mando DECIDIENDO" d="M130 362 V380 H545 V282" {resp}/>')
+    # flechas entre nodos
+    for de, a, tipo, vuelve in FLECHAS:
+        familia = "combate" if por_clase[de] == "combate" else "cola"
+        p, q = recorte(de, a, 3), recorte(a, de, 3)
+        ancho = {"cola": 1.6, "chequeo": 2.2, "mundo": 3.2}[tipo]
+        trazo = ' stroke-dasharray="1.5 4" stroke-linecap="round"' if tipo == "chequeo" else ""
         inicio = f' marker-start="url(#p-{familia})"' if vuelve else ""
-        par = f' data-vuelve="1"' if vuelve else ""
-        capas.append(f'<line data-de="{de}" data-a="{a}"{par} x1="{p[0]:.1f}" y1="{p[1]:.1f}" x2="{q[0]:.1f}" y2="{q[1]:.1f}" stroke="{tonos[familia]}" stroke-width="1.6" stroke-opacity=".85"{inicio} marker-end="url(#p-{familia})"/>')
+        capas.append(f'<line data-de="{de}" data-a="{a}" data-tipo="{tipo}" x1="{p[0]:.1f}" y1="{p[1]:.1f}" x2="{q[0]:.1f}" y2="{q[1]:.1f}" stroke="{tonos[familia]}" stroke-width="{ancho}"{trazo} stroke-opacity=".9"{inicio} marker-end="url(#p-{familia})"/>')
+    # ALERTADO retrocede: la larga, por arriba de todo
+    ax, ay = LUGAR["ALERTADO"]
+    rx, ry = LUGAR["RETROCEDIENDO"]
+    capas.append(f'<path data-de="ALERTADO" data-a="RETROCEDIENDO" data-tipo="chequeo" d="M{ax} {ay - NODO[1] / 2 - 3} V9 H{rx} V{ry - NODO[1] / 2 - 4}" fill="none" stroke="{tonos["combate"]}" stroke-width="2.2" stroke-dasharray="1.5 4" stroke-linecap="round" stroke-opacity=".9" marker-end="url(#p-combate)"/>')
     return f'<svg class="hilos" width="{GRAFO_ANCHO}" height="{GRAFO_ALTO}" viewBox="0 0 {GRAFO_ANCHO} {GRAFO_ALTO}">{"".join(capas)}</svg>'
 
 
-def pie_del_grafo(estados, tiempos):
+def trazo(tipo):
+    ancho, extra = {"cola": (1.6, ""), "chequeo": (2.2, ' stroke-dasharray="1.5 4" stroke-linecap="round"'), "mundo": (3.2, "")}[tipo]
+    return f'<svg width="30" height="10" viewBox="0 0 30 10"><line x1="1" y1="5" x2="29" y2="5" stroke="#9aa3b5" stroke-width="{ancho}"{extra}/></svg>'
+
+
+def pie_del_grafo(estados):
     por_id = {e["id"]: e for e in estados}
     fichas = "".join(
-        f'<span class="ficha" data-estado="{e}" style="--c:{TINTE["dead"]}"><b>{e}</b> {texto}</span>'
+        f'<span class="ficha" data-estado="{e}" style="--c:{TINTE["final"]}"><b>{e}</b> {texto}</span>'
         for e, texto in (("MUERTO", "por impacto o explosión"), ("VIVO", "en pie al cerrar la partida"))
         if e in por_id
     )
     familias = "".join(f'<span><i class="cu" style="background:{TINTE[g]}"></i>{t}</span>' for g, t in FAMILIA.items())
-    return (f'<div class="pie"><div class="ln"><span class="tt">todo estado vivo →</span>{fichas}'
+    return (f'<div class="pie"><div class="ln"><span class="tt">todo nodo vivo →</span>{fichas}'
             f'<span><i class="al fijo"></i>ver a un enemigo abre <b>ALERTADO</b></span></div>'
-            f'<div class="ln">{familias}<span><b class="mono">0,6</b> nivel en la celda 01</span><span><b class="mono or fijo">1 OBSERVAR</b> orden de la red que lo abre</span></div>'
-            f'<div class="ln"><span><b>▣</b> guarda la orden recibida</span><span><b>↻</b> la misma orden redirige sin transitar</span><span><b>◉</b> pide a la red en cada tick</span></div>'
-            f'<div class="ln tenue">chequeo en marcha: otra orden que gana por {numero(tiempos["margen_orden"])} la corta · el rumbo que gira más de {tiempos["giro_rumbo_grados"]}° la reabre · '
-            f'enfriamiento {numero(tiempos["enfriamiento_s"])} s · el sargento avisa cada {numero(tiempos["paso_sargento_m"])} m</div></div>')
+            f'<div class="ln">{familias}<span><b class="mono">2–15 s</b> Rango Seguro: entre cuánto sortea el plazo la Iniciativa</span></div>'
+            f'<div class="ln"><span>{trazo("cola")} la cola o la mecánica</span><span>{trazo("chequeo")} un chequeo</span><span>{trazo("mundo")} algo del mundo</span>'
+            f'<span>caja → caja: vale para todos sus nodos</span><span class="resp">┄ <b>DECIDIENDO</b>: el respaldo, cae con la cola vacía</span></div>'
+            f'<div class="ln tenue">ninguna acción decidida dura menos de {numero(TIEMPOS["accion_minima_s"])} s · la siguiente se decide {numero(TIEMPOS["ventana_s"])} s antes, en un chequeo: '
+            f'plazo, llegada, ping, bloqueo o alerta · cambiar de idea cuesta {numero(TIEMPOS["margen_orden"])} · casi todo nodo puede dejarse a sí mismo en la cola</div></div>')
 
 
 def prosa(texto):
     return re.sub(r"`([^`]+)`", r"<code>\1</code>", escapar.escape(texto))
 
 
-def cuando(estados):
-    por_id = {e["id"]: e for e in estados}
-    grupos = {}
-    for e in [por_id[i] for i in LUGAR] + [e for e in estados if e["grupo"] == "dead"]:
-        if e["cuando"]:
-            grupos.setdefault(e["cuando"], []).append(e)
+def cuando():
     filas = "".join(
-        f'<p><span class="qs">{" · ".join(f"""<b data-estado="{e["id"]}" style="color:{tinte(e)}">{e["id"]}</b>""" for e in juntos)}</span>'
+        f'<p><span class="qs">{" · ".join(f"""<b data-estado="{n}" style="color:{TINTE[clase]}">{n}</b>""" for n in nodos)}</span>'
         f'<span class="tx">{prosa(texto)}</span></p>'
-        for texto, juntos in grupos.items()
+        for nodos, clase, texto in CUANDO
     )
-    return f'<section class="card cu"><h2>Cuándo sale</h2><div class="lista">{filas}</div></section>'
+    return f'<section class="card cuando"><h2>Cuándo sale</h2><div class="lista">{filas}</div></section>'
 
 
 def fsm():
     datos = esquema()
-    estados, aristas, tiempos = datos["estados"], datos["aristas"], datos["tiempos"]
-    sin_lugar = [e["id"] for e in estados if e["id"] not in LUGAR and e["grupo"] != "dead"]
-    if sin_lugar:
-        sys.exit(f"estado sin lugar en el esquema: {', '.join(sin_lugar)} (LUGAR en {Path(__file__).name})")
-    de_mas = [e for e in LUGAR if e not in {x["id"] for x in estados}]
-    if de_mas:
-        sys.exit(f"lugar sin estado en el enum: {', '.join(de_mas)}")
-    indice_orden = {o["nombre"]: o["indice"] for o in datos["ordenes"]}
-    salen = sum(1 for a in aristas if a["motivo"] == "sale")
-    cabecera = '<header class="dos"><h1>Máquina de estados</h1></header>'
-    _ = (f'<header class="dos"><h1>Máquina de estados del soldado</h1><span class="eq"><b>{len(estados)}</b> estados · <b>{salen}</b> salidas · '
-                f'<b>{tiempos["ticks_por_segundo"]}</b> ticks/s · un tránsito por tick · la orden se cumple desde <b>{datos["cumple_desde"]}</b></span></header>')
-    nodos = "".join(nodo(e, tiempos, indice_orden) for e in estados if e["id"] in LUGAR)
-    grafo = f'<div class="grafo">{flechas(estados, aristas)}{nodos}</div>'
-    puntos = "".join(f'<span><i style="background:{TINTE[g]}"></i>{t}</span>' for g, t in FAMILIA.items())
-    return cabecera + f'<div class="fsm">{grafo}</div><div class="puntos abajo">{puntos}</div>'
+    estados, aristas = datos["estados"], datos["aristas"]
+    verificar(estados, aristas)
+    cabecera = (f'<header class="dos"><h1>Máquina de estados</h1><span class="eq"><b>{len(estados)}</b> nodos · <b>{len(aristas)}</b> aristas · un tránsito por tick · '
+                f'ninguna acción decidida dura menos de <b>{numero(TIEMPOS["accion_minima_s"])} s</b></span></header>')
+    nodos = "".join(nodo(e) for e in estados if e["id"] in LUGAR)
+    grafo = f'<div class="grafo">{flechas(estados)}{nodos}</div>'
+    return cabecera + f'<div class="fsm"><div class="izq" style="width:{GRAFO_ANCHO * ZOOM_GRAFO:.0f}px">{grafo}{pie_del_grafo(estados)}</div>{cuando()}</div>'
 
 
 def cuerpo():
@@ -394,39 +530,36 @@ h3{{font-size:25px;font-weight:700;color:{TINTA};letter-spacing:2.5px;margin-top
 .regla{{font:500 12px {mono};fill:{TINTA_3}}}
 .fila .ley{{flex:1;align-items:flex-start;justify-content:center;gap:5px;padding-left:26px}}
 h2{{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:1.5px;color:{TINTA_3};margin-bottom:8px}}
-.li{{display:flex;align-items:center;gap:10px;font-size:15.5px;color:{TINTA_2}}} .li svg{{flex:none}} .li b{{color:{TINTA};font-weight:600}}
+.fila .li{{margin:-3px 0}} .li{{display:flex;align-items:center;gap:10px;font-size:15.5px;color:{TINTA_2}}} .li svg{{flex:none}} .li b{{color:{TINTA};font-weight:600}}
 .mono{{font-family:{mono}}}
 .fsm{{display:flex;gap:{HUECO}px;align-items:flex-start}}
 .grafo{{position:relative;flex:none;width:{GRAFO_ANCHO}px}}
 .hilos{{display:block}}
 .nodo{{position:absolute;border-radius:8px;background:color-mix(in srgb,var(--c) 15%,#10131a);border:1px solid color-mix(in srgb,var(--c) 38%,#10131a);border-left:4px solid var(--c);padding:5px 7px 0 8px}}
 .nodo .nm{{display:block;font:700 12.5px {mono};color:var(--c);letter-spacing:.2px}}
-.nodo .nv{{position:absolute;right:7px;bottom:5px;font:500 11px {mono};color:{TINTA_2}}}
+.nodo .rg{{position:absolute;right:8px;top:-8px;font:700 9.5px {mono};color:#0b0d12;background:var(--c);border-radius:4px;padding:1px 5px;letter-spacing:.3px}}
 .nodo .ct{{font-size:12px;color:#d5dae3}}
-.nodo .sg{{position:absolute;right:6px;top:3px;font-size:12.5px;color:{TINTA};letter-spacing:1.5px}}
-.nodo .nt{{position:absolute;left:0;top:100%;margin-top:3px;font-size:11px;color:{TINTA_3};white-space:nowrap}}
-.nodo.eje{{padding-top:9px}} .nodo.eje .nm{{font-size:14.5px}} .nodo.eje .sg{{top:8px}} .nodo.eje .ct{{font-size:13px}} .nodo.eje .nv{{bottom:auto;top:31px}}
-.nodo.eje .nt{{position:static;display:block;margin-top:3px}}
-.or{{position:absolute;left:8px;top:-9px;font:700 9.5px {mono};color:#0b0d12;background:#d9c94a;border-radius:4px;padding:1px 5px;letter-spacing:.3px}}
-.or.fijo{{position:static;display:inline-block;font-size:10.5px}}
-.al{{position:absolute;right:-5px;top:-5px;width:10px;height:10px;border-radius:50%;background:{TINTE["combat"]};border:2px solid #10131a}}
-.al.fijo{{position:static;display:inline-block;border:0;width:9px;height:9px;margin-right:6px}}
+.nodo.resp{{border-style:dashed;border-left-style:solid}}
+.caja-t{{font:700 10.5px {mono};letter-spacing:1.6px}}
+.al{{border-radius:50%;background:{TINTE["combate"]}}}
+.al.fijo{{display:inline-block;width:9px;height:9px;margin-right:6px}}
+.ln svg{{flex:none;margin-right:7px;vertical-align:middle}} .ln .resp{{color:{TINTE["respaldo"]}}} .ln .resp b{{color:{TINTE["respaldo"]}}}
 .pie{{margin-top:2px;font-size:12.5px;color:{TINTA_2}}} .pie b{{color:{TINTA};font-weight:600}}
-.ln{{display:flex;align-items:center;gap:16px;margin-top:6px;white-space:nowrap}} .ln.tenue{{color:{TINTA_3};font-size:12px}}
+.ln{{display:flex;flex-wrap:wrap;align-items:center;gap:2px 16px;margin-top:6px}} .ln.tenue{{color:{TINTA_3};font-size:12px}}
 .tt{{color:{TINTA_3}}}
 .ficha{{border-radius:6px;background:color-mix(in srgb,var(--c) 15%,#10131a);border-left:4px solid var(--c);padding:3px 9px 3px 7px}} .ficha b{{font:700 12px {mono};color:#c2c8d4;margin-right:4px}}
 .cu{{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}}
-.fsm>.card.cu{{flex:1;min-width:0;align-self:stretch;display:flex;flex-direction:column;padding:16px 20px 12px}}
-.card.cu h2{{margin-bottom:12px}}
-.card.cu .lista{{columns:2;column-gap:26px}}
-.card.cu p{{break-inside:avoid;display:flex;flex-direction:column;gap:2px;margin:0 0 11px}}
-.card.cu .qs{{font:700 12.5px {mono};letter-spacing:.2px;line-height:1.25}}
-.card.cu .tx{{font-size:14.5px;line-height:1.38;color:#c5ccd8}}
+.fsm>.card.cuando{{flex:1;min-width:0;align-self:stretch;padding:16px 20px 12px}}
+.card.cuando h2{{margin-bottom:12px}}
+.card.cuando .lista{{columns:2;column-gap:26px}}
+.card.cuando p{{break-inside:avoid;display:flex;flex-direction:column;gap:2px;margin:0 0 9px}}
+.card.cuando .qs{{font:700 12.5px {mono};letter-spacing:.2px;line-height:1.25}}
+.card.cuando .tx{{font-size:14px;line-height:1.34;color:#c5ccd8}}
 .fila .card{{flex:1}} .fila .ley{{flex:1.15}} .puntos.abajo{{justify-content:center;margin:14px 0 0}} .num{{font-size:12px}} .fila h3{{font-size:22px;letter-spacing:4px;font-weight:600}} .fila p{{font-size:13.5px;color:{TINTA_3}}}
 header .eq b{{font-weight:500;color:{TINTA_3}}} header h1{{font-weight:500;letter-spacing:1px}}
 .puntos{{margin-left:auto;display:flex;gap:22px;font:500 14px {mono};color:{TINTA_3}}} .puntos i{{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}}
-.fsm{{justify-content:center;margin-top:16px}} .grafo{{zoom:{ZOOM_GRAFO}}}
-.nodo .nt,.nodo.eje .nt,.nodo .sg,.nodo .nv,.nodo .al,.nodo .or{{display:none}} .nodo{{border-radius:10px}}
+.fsm{{justify-content:center;margin-top:16px}} .izq{{flex:none}} .grafo{{zoom:{ZOOM_GRAFO}}}
+.nodo{{border-radius:10px}}
 .pagina{{display:flex;gap:{HUECO}px;align-items:stretch}} .filas{{flex:1;min-width:0}} .filas header{{margin-top:6px}}
 .pagina>.ley{{flex:none;width:{MIN_LEYENDA - HUECO}px;margin-top:46px;margin-bottom:0;display:flex;flex-direction:column;justify-content:center;gap:9px;padding-left:28px}}
 code{{font:600 13.5px {mono};color:{TINTA}}}
