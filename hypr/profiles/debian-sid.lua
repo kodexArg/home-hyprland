@@ -47,6 +47,8 @@ local fileManager = "nautilus"
 local browser     = "brave-browser"
 -- Brave PWA: WhatsApp Web (desktop: brave-hnpfjngllnobngcgfapefoaidbinmjnm-Default)
 local whatsapp    = "brave-browser --profile-directory=Default --app-id=hnpfjngllnobngcgfapefoaidbinmjnm"
+-- Wayscriber: anotación en pantalla (toggle sobre daemon; lo levanta si no corre)
+local wayscriber  = "sh -c 'if pgrep -x wayscriber >/dev/null 2>&1; then wayscriber --daemon-toggle; else systemctl --user start wayscriber.service && sleep 0.3 && wayscriber --daemon-toggle; fi'"
 -- Brave PWA: YouTube (desktop/app: brave-agimnkijcaahngcdmfeangaknmldooml-Default)
 local youtube     = "brave-browser --profile-directory=Default --app-id=agimnkijcaahngcdmfeangaknmldooml"
 -- Brave PWA: Grok Web (desktop: brave-ggjocahimgaohmigbfhghnlfcnjemagj-Default · grok.com)
@@ -513,7 +515,8 @@ hl.bind(mainMod .. " + SHIFT + G", hl.dsp.exec_cmd(grokWeb))
 hl.bind(mainMod .. " + N", hl.dsp.exec_cmd(agyCli))
 hl.bind(mainMod .. " + X", hl.dsp.exec_cmd(browser))
 hl.bind(mainMod .. " + H", hl.dsp.exec_cmd(dshWeb))
-hl.bind(mainMod .. " + W", hl.dsp.exec_cmd(whatsapp))
+hl.bind(mainMod .. " + W", hl.dsp.exec_cmd(wayscriber))
+hl.bind(mainMod .. " + SHIFT + W", hl.dsp.exec_cmd(whatsapp))
 hl.bind(mainMod .. " + Y", hl.dsp.exec_cmd(youtube))
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager))
 hl.bind(mainMod .. " + R", hl.dsp.exec_cmd(menu))
