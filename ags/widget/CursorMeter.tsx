@@ -3,7 +3,7 @@ import { cursorUsageSnap, refreshCursorUsage, reloadCursorUsage, startCursorWatc
 import UsageBadge, { clampFraction, pct } from "./UsageBadge"
 
 /**
- * Chip: Auto pool % · API pool % (Cursor's own two quotas, GetCurrentPeriodUsage).
+ * Chip: worst pool % (totalPercentUsed, else max of Auto and API; GetCurrentPeriodUsage).
  * Tooltip, one line each: A (Auto pool) · API (third-party pool) · $ spend/cap with cycle reset · split Grok/3P/Auto.
  * Blocked (Cursor says "usage limit", on-demand off): the tooltip switches to the neutral "blocked" look.
  */
@@ -32,7 +32,17 @@ export default function CursorMeter() {
     <UsageBadge
       icon="cursor"
       tone="blue"
-      primary={{ value: createComputed(() => snap().other_pct), format: "percent", severity: () => "ok" }}
+      primary={{
+        // Worst pool wins: total_pct, else max(Auto, API). Blocked → "err".
+        value: createComputed(() => {
+          const s = snap()
+          if (typeof s.total_pct === "number") return s.total_pct
+          const pools = [s.cursor_pct, s.other_pct].filter((v): v is number => typeof v === "number")
+          return pools.length ? Math.max(...pools) : null
+        }),
+        format: "percent",
+        severity: (v) => (blocked() ? "err" : v >= 90 ? "high" : v >= 75 ? "warn" : "ok"),
+      }}
       onTipOpen={reloadCursorUsage}
       onRefresh={refreshCursorUsage}
       onOpen="https://www.cursor.com/settings"
