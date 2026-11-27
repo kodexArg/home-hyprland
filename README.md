@@ -3,7 +3,6 @@
 [![Hyprland](https://img.shields.io/badge/Hyprland-0.55.4%20(Lua)-blue.svg?style=flat-square)](https://hyprland.org)
 [![AGS](https://img.shields.io/badge/AGS-3.1%20(Astal%20GTK4)-orange.svg?style=flat-square)](https://github.com/Aylur/ags)
 [![PipeWire](https://img.shields.io/badge/Audio-PipeWire%20%2B%20WirePlumber-brightgreen.svg?style=flat-square)](https://pipewire.org)
-[![Agent Skills](https://img.shields.io/badge/Agent%20Skills-Standard%20Ready-purple.svg?style=flat-square)](./skills)
 
 A modern, highly modular, Lua-configured **Hyprland** desktop environment with an **Astal (AGS v3 / GTK4)** status bar, real-time audio voice detection, local LLM switcher, hardware mouse mapping, and built-in **Agent Skills** for AI pair programming.
 
