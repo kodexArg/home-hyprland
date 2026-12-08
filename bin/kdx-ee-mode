@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """kdx-ee-mode — Easy Effects como interruptor (ON/OFF) sin tocar servicios.
 
-  kdx-ee-mode on|off|toggle|status
+  kdx-ee-mode on|off|toggle|status   # off/toggle = on: EE va siempre en ON
   kdx-ee-mode select <fuente-real>   # entrada elegida en el panel
 
 ON  : default source = easyeffects_source (default sink como hoy: sink real; EE rutea
@@ -247,10 +247,11 @@ def main():
     lock = open(os.path.join(CACHE, "ee-mode.lock"), "w")
     fcntl.flock(lock, fcntl.LOCK_EX)
     st = load()
-    if cmd == "toggle":
-        cmd = "off" if st.get("mode", "on") == "on" else "on"
-    if cmd == "off":
-        return apply_off(st)
+    # Easy Effects va SIEMPRE en ON (decisión de kodex, 2026-12-06): off y toggle
+    # reaplican ON. apply_off queda en el código por si algún día se quiere volver.
+    if cmd in ("toggle", "off"):
+        print("Easy Effects va siempre en ON; reaplico ON", file=sys.stderr)
+        cmd = "on"
     if cmd == "on":
         return apply_on(st)
     if cmd == "select" and len(sys.argv) > 2:

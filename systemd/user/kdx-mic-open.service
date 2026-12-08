@@ -1,0 +1,11 @@
+# Abre el micrófono al iniciar sesión (deshace el mute que WirePlumber restaura).
+[Unit]
+Description=kdx-mic-open — Easy Effects en ON y micrófono sin mute al iniciar sesión
+After=ags-hyprland.service wireplumber.service easyeffects.service realtek-mic-mono.service voz.service
+
+[Service]
+Type=oneshot
+ExecStart=/home/kodex/.local/bin/kdx-mic-open
+
+[Install]
+WantedBy=ags-hyprland.service
