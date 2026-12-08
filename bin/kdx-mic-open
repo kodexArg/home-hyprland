@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""kdx-mic-open — al iniciar sesión: Easy Effects en ON y micrófono sin mute para todo el sistema.
+
+Easy Effects va siempre en ON (kdx-ee-mode on: fuente por defecto easyeffects_source,
+bypass global desactivado). Se verifica con `easyeffects -b 3` (2 = activo).
+
+WirePlumber restaura el mute global de la barra entre arranques; esto lo deshace:
+quita el mute de toda fuente real (no .monitor) y de todo stream de captura.
+Espera hasta 30 s a que exista la fuente principal (loopback realtek_mic_mono).
+Log: stdout -> journal (systemctl --user status kdx-mic-open).
+"""
+import os, subprocess, sys, time
+
+MAIN = "realtek_mic_mono"
+EE_SRC = "easyeffects_source"
+EE_MODE = "/home/kodex/.local/bin/kdx-ee-mode"
+
+
+def pactl(*a: str) -> str:
+    return subprocess.run(["pactl", *a], capture_output=True, text=True, timeout=5).stdout
+
+
+def main() -> int:
+    for _ in range(60):
+        if MAIN in pactl("list", "short", "sources"):
+            break
+        time.sleep(0.5)
+    else:
+        print(f"no apareció {MAIN}; abro lo que haya")
+    for _ in range(60):
+        if EE_SRC in pactl("list", "short", "sources"):
+            break
+        time.sleep(0.5)
+    time.sleep(2)  # que EE y voz terminen de crear sus streams
+    subprocess.run([EE_MODE, "on"], timeout=30)
+    # Al arrancar EE puede caerse y reiniciarse (sin pantalla todavía): reintentar hasta 30 s.
+    env = {**os.environ, "QT_QPA_PLATFORM": "offscreen"}
+    bypass = ""
+    for _ in range(15):
+        r = subprocess.run(["easyeffects", "-b", "3"], capture_output=True, text=True, timeout=10, env=env)
+        bypass = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else ""
+        if bypass in ("1", "2"):
+            break
+        time.sleep(2)
+    if bypass == "1":
+        subprocess.run([EE_MODE, "on"], timeout=30)
+        bypass = "2"
+    default_src = pactl("get-default-source").strip()
+    ee_ok = bypass.endswith("2") and default_src == EE_SRC
+    print(f"easy effects: bypass={bypass or '?'} default={default_src} -> {'ON' if ee_ok else 'FALLA'}")
+    srcs = [l.split("\t")[1] for l in pactl("list", "short", "sources").splitlines() if "\t" in l]
+    for s in srcs:
+        if not s.endswith(".monitor"):
+            pactl("set-source-mute", s, "0")
+    outs = [l.split("\t")[0] for l in pactl("list", "short", "source-outputs").splitlines() if l]
+    for o in outs:
+        pactl("set-source-output-mute", o, "0")
+    muted = [s for s in srcs if not s.endswith(".monitor") and "yes" in pactl("get-source-mute", s)]
+    print(f"mic abierto: {len(srcs)} fuentes, {len(outs)} streams; siguen mudas: {muted or 'ninguna'}")
+    return 1 if muted or not ee_ok else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
