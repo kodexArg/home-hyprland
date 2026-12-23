@@ -102,35 +102,17 @@ home-hyprland/
 git clone https://github.com/kodexArg/home-hyprland.git ~/home-hyprland
 ```
 
-### 2. Link or Copy Configurations
+### 2. Run the installer
 ```bash
-# Hyprland config (Lua)
-mkdir -p ~/.config/hypr
-ln -sfn ~/home-hyprland/hypr/hyprland.lua ~/.config/hypr/hyprland.lua
-ln -sfn ~/home-hyprland/hypr/hypridle.conf ~/.config/hypr/hypridle.conf
-ln -sfn ~/home-hyprland/hypr/hyprpaper.conf ~/.config/hypr/hyprpaper.conf
-
-# AGS Bar
-mkdir -p ~/.config/ags
-rsync -a --exclude node_modules --exclude @girs ~/home-hyprland/ags/ ~/.config/ags/
-
-# Helper Binaries
-mkdir -p ~/.local/bin
-install -m 755 ~/home-hyprland/bin/* ~/.local/bin/
-
-# Kitty Terminal
-mkdir -p ~/.config/kitty
-cp -a ~/home-hyprland/kitty/* ~/.config/kitty/
-```
-
-### 3. Setup Supervised AGS Systemd Unit
-Create or link the user service so AGS automatically starts and recovers on monitor events:
-```bash
-mkdir -p ~/.config/systemd/user
-cp ~/home-hyprland/systemd/user/ags-hyprland.service ~/.config/systemd/user/
+cd ~/home-hyprland
+./install.sh --dry-run   # see what it would write
+./install.sh             # or --bar-only for just the AGS bar
 systemctl --user daemon-reload
-systemctl --user enable --now ags-hyprland.service
 ```
+It copies the files adapted to your machine: your `HOME`, your monitors at their preferred mode, and no GPU order from the author's PC. Anything it replaces is saved in `~/.local/state/home-hyprland/`.
+
+### 3. Start it
+Log in to Hyprland. The session starts the AGS bar service by itself. To assign workspaces to monitors, set `KDX_PANELS` in `~/.config/kodex/local.env` (see `kodex/local.env.example`).
 
 ### 4. Configure Mouse Buttons (Optional)
 If using a Logitech G300s (or any mouse supported by libratbag):
