@@ -67,6 +67,7 @@ local zoomToggle  = "/bin/bash /home/kodex/.local/bin/hypr-zoom-toggle"
 local kdxShare    = "/home/kodex/.local/bin/kdx-share"
 local agsBin      = "PATH=/home/kodex/.local/bin:/usr/local/bin:/usr/bin /usr/local/bin/ags"
 local grokBot     = "grok-bot"
+local t3code      = "sh -c 'if [ -x ~/.local/bin/t3code-start ] && [ -x ~/.local/bin/t3code-desktop ]; then exec ~/.local/bin/t3code-start; else notify-send \"T3 Code\" \"No está instalado en este equipo\"; fi'"
 local grokCli     = "kitty --class grok-cli --title Grok -c /home/kodex/.config/kitty/grok.conf /home/kodex/.local/bin/grok --fullscreen"
 local agyCli      = "kitty --class agy-cli --title AGY -c /home/kodex/.config/kitty/agy.conf /home/kodex/.local/bin/agy-launch"
 local warpToggle  = "/home/kodex/.local/bin/hypr-warp-toggle"
@@ -509,7 +510,19 @@ local function toggleGrokBotScratchpad()
     hl.dispatch(hl.dsp.workspace.toggle_special("grok"))
 end
 
+-- Super+Shift+T: enfoca T3 Code si está abierto; si no, lo lanza (avisa si no está instalado)
+local function openOrFocusT3Code()
+    for _, w in ipairs(hl.get_windows()) do
+        if w.class == "com.t3tools.T3Code" then
+            hl.dispatch(hl.dsp.focus({ window = w }))
+            return
+        end
+    end
+    hl.dispatch(hl.dsp.exec_cmd(t3code))
+end
+
 hl.bind(mainMod .. " + T", hl.dsp.exec_cmd(terminal))
+hl.bind(mainMod .. " + SHIFT + T", openOrFocusT3Code)
 hl.bind(mainMod .. " + G", openOrFocusGrokBot)
 hl.bind(mainMod .. " + SHIFT + G", hl.dsp.exec_cmd(grokWeb))
 hl.bind(mainMod .. " + N", hl.dsp.exec_cmd(agyCli))
