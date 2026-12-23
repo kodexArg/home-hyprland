@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Keep T3 Code open: relaunch the desktop app when it is missing from a live Hyprland session.
+
+Run every minute by kdx-t3-guard.timer. It never kills anything: it only launches.
+Pause until next boot (e.g. to keep T3 closed): systemctl --user stop kdx-t3-guard.timer
+--dry-run reports what it would do and launches nothing.
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+START = Path.home() / ".local/bin/t3code-start"
+STATE = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "kdx-t3-guard.json"
+CONFIRM_S = 15        # absent twice in a row: do not race an update restart or the login autostart
+MAX_LAUNCHES = 5      # per window; a crash loop must not hammer the machine
+WINDOW_S = 900
+
+
+def hyprctl(*args: str) -> str | None:
+    try:
+        out = subprocess.run(["hyprctl", *args], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return out.stdout.strip() if out.returncode == 0 else None
+
+
+def load_start():
+    sys.dont_write_bytecode = True
+    loader = importlib.machinery.SourceFileLoader("t3code_start", str(START))
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(mod)
+    return mod
+
+
+def recent_launches(now: float) -> list[float]:
+    try:
+        return [t for t in json.loads(STATE.read_text()) if 0 <= now - t < WINDOW_S]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def main() -> int:
+    dry = "--dry-run" in sys.argv
+    if not os.access(START, os.X_OK):
+        print(f"missing launcher: {START}")
+        return 1
+    running = load_start().desktop_running
+    if running():
+        if dry:
+            print("T3 Code running: nothing to do")
+        return 0
+    if not (hyprctl("version", "-j") or "").startswith("{"):
+        print("T3 Code missing, but no live Hyprland session: waiting")
+        return 0
+    time.sleep(CONFIRM_S)
+    if running():
+        return 0
+    now = time.time()
+    launches = recent_launches(now)
+    if len(launches) >= MAX_LAUNCHES:
+        print(f"T3 Code missing, {len(launches)} launches in {WINDOW_S // 60} min: backing off")
+        return 1
+    if dry:
+        print("T3 Code missing: would launch")
+        return 0
+    STATE.write_text(json.dumps([*launches, now]))
+    # Through Hyprland, so T3 gets the same environment as Super+Shift+T and outlives this unit.
+    reply = hyprctl("dispatch", f'hl.dsp.exec_cmd("{START}")')
+    print(f"T3 Code missing: launched ({reply})")
+    return 0 if reply == "ok" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
