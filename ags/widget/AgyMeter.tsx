@@ -2,8 +2,8 @@ import { createComputed } from "ags"
 import { agyUsageSnap, refreshAgyUsage, reloadAgyUsage, startAgyWatch } from "./agy"
 import UsageBadge, { clampFraction, countdown, pct, tipNow } from "./UsageBadge"
 
-/** Antigravity (agy): one badge, Google models only (Gemini group 5 h · 7 d).
- *  The rarely used pools (Argon + every other_groups entry, e.g. Claude/GPT) share a single text line in the tooltip. */
+/** Antigravity (agy): one badge, three cells: Gemini 5 h · Gemini 7 d · other models 7 d (Claude/GPT pool).
+ *  Argon and every other_groups entry also share a single text line in the tooltip. */
 export default function AgyMeter() {
   startAgyWatch()
   const snap = agyUsageSnap
@@ -32,6 +32,7 @@ export default function AgyMeter() {
       tone="gemini"
       primary={{ value: createComputed(() => num(snap().five_hour_pct)), format: "percent" }}
       secondary={{ value: createComputed(() => num(snap().week_pct)), format: "percent" }}
+      tertiary={{ value: createComputed(() => num(snap().other_week_pct)), format: "percent" }}
       onTipOpen={reloadAgyUsage}
       onRefresh={refreshAgyUsage}
       onOpen="https://antigravity.google"

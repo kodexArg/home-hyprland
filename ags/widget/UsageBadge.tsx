@@ -53,6 +53,8 @@ export type UsageBadgeProps = {
   tone: BadgeTone
   primary: BadgeValue
   secondary?: BadgeValue
+  /** Optional third cell after another "·" (e.g. a separate model pool). Hidden while it has no number. */
+  tertiary?: BadgeValue
   /** Optional short tag shown before primary (e.g. "G"). */
   prefix?: string
   /** Optional second pool shown after a "·" (e.g. "C 0/100"). */
@@ -278,7 +280,7 @@ export default function UsageBadge(props: UsageBadgeProps) {
 
   const pulses: (() => void)[] = []
   const pulse = () => pulses.forEach((beat) => beat())
-  for (const spec of [props.primary, props.secondary, props.extra?.primary, props.extra?.secondary]) {
+  for (const spec of [props.primary, props.secondary, props.tertiary, props.extra?.primary, props.extra?.secondary]) {
     if (spec) watchRise(spec, pulse)
   }
 
@@ -348,6 +350,10 @@ export default function UsageBadge(props: UsageBadgeProps) {
         <ValueLabel spec={props.primary} />
         {props.secondary && <label class="UsageBadge-sep" label="·" visible={showSep} />}
         {props.secondary && <ValueLabel spec={props.secondary} />}
+        {props.tertiary && (
+          <label class="UsageBadge-sep" label="·" visible={createComputed(() => isNumber(props.tertiary!.value()))} />
+        )}
+        {props.tertiary && <ValueLabel spec={props.tertiary} />}
         {props.extra && <label class="UsageBadge-sep" label={`· ${props.extra.prefix}`} />}
         {props.extra && <ValueLabel spec={props.extra.primary} />}
         {props.extra && <label class="UsageBadge-sep" label="·" />}
