@@ -55,6 +55,7 @@ import {
   lanMouseVisible,
   toggleLanMouseVisible,
 } from "./bar-visibility"
+import { asusOn, startAsusPoll, toggleAsus } from "./AsusToggle"
 
 const ICON_DIR = `${GLib.get_user_config_dir()}/ags/icons`
 const ICON_MENU = `${ICON_DIR}/menu.svg`
@@ -739,6 +740,19 @@ function VisibilitySection() {
   )
 }
 
+function AsusRow() {
+  startAsusPoll()
+  return (
+    <ToggleRow
+      iconFile={ICON_SCREEN}
+      label="ASUS"
+      active={createComputed(() => asusOn())}
+      tip={createComputed(() => `ASUS (HDMI-A-2): ${asusOn() ? "encendido" : "apagado"}\nClic: ${asusOn() ? "apagar" : "encender"}`)}
+      onClicked={() => toggleAsus()}
+    />
+  )
+}
+
 function MenuList() {
   return (
     <box orientation={Gtk.Orientation.VERTICAL} spacing={2}>
@@ -749,6 +763,7 @@ function MenuList() {
         tooltipText={`${L2TP_CONN} · WARP · Bluetooth · Cast · Logs · Reiniciar · Apagar`}
       />
 
+      <AsusRow />
       <VpnRow />
       <WarpRow />
       <BluetoothRow />
